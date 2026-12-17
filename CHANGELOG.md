@@ -1,5 +1,19 @@
 # Release notes
 
+## 1.0.2 (Solo fork)
+
+Adds a single-process key preparation command for Windows:
+
+```bash
+chatlog-keeper prepare-key --source wechat --data-root <xwechat_files>
+```
+
+`prepare-key` performs the read-only running-WeChat memory scan, verifies the
+master passphrase against local database pages, and writes the existing key
+cache entirely inside the chatlog-keeper process. It prints only a sanitized
+`{ok, method}` or `{ok, reason}` JSON result; the key never crosses process
+boundaries or enters logs. No host Python runtime is required.
+
 ## 1.0.1 (Solo fork)
 
 Minimal Solo fork based on upstream 1.0.0 (`41a2e54`). `directory --source wechat`

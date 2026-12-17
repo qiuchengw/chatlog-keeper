@@ -5,7 +5,7 @@
 
 [English](README.md) · 中文
 
-> **[下载 Solo fork v1.0.1](https://github.com/qiuchengw/chatlog-keeper/releases)。** 本仓库是上游 chatlog-keeper 的最小 Solo fork，为 `directory` 输出补充可选微信联系人头像地址（见 [FORK.md](FORK.md)）。`chatlog-keeper` 负责本地归档与读取。
+> **[下载 Solo fork v1.0.2](https://github.com/qiuchengw/chatlog-keeper/releases)。** 本仓库是上游 chatlog-keeper 的最小 Solo fork，为 `directory` 输出补充可选微信联系人头像地址，并提供单进程 `prepare-key` 只读扫描预备密钥命令（见 [FORK.md](FORK.md)）。`chatlog-keeper` 负责本地归档与读取。
 > 可另装 [chatlog-control](control/README.zh.md)，离线预览草稿并与已保存的记录比对。
 > 两个工具均不发送消息。本地匹配不能证明对方收到消息。
 

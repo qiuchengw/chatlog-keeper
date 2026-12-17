@@ -49,6 +49,7 @@ from chatlog_keeper import (
     wechat_db,
     wechat_image,
     wechat_key_identity,
+    wechat_key_scan,
 )
 from chatlog_keeper.core._secrets import private_binary_writer
 from chatlog_keeper.core._private_temp import (
@@ -1401,6 +1402,39 @@ def _set_key(
             verified_account_ref=wechat_key_identity.envelope(kb)["account_ref"],
         )
     return {"ok": False, "error": "unknown source: " + str(source)}
+
+
+def _prepare_wechat_key(data_root: str | None = None) -> dict:
+    """Read-only scan in this process, verify against local DBs, then cache the key.
+
+    The passphrase stays in this process memory and is never echoed in output;
+    only a safe boolean/method/reason result is returned to callers.
+    """
+    target_root = str(data_root).strip() if data_root else ""
+    if not target_root:
+        found = wechat_db.find_weixin_data_root()
+        target_root = str(found) if found else ""
+    if not target_root:
+        return {"source": "wechat", "ok": False, "reason": "data_root_missing"}
+    try:
+        key_hex = wechat_key_scan.scan_master_passphrase(target_root)
+    except wechat_key_scan.ScanError as exc:
+        return {"source": "wechat", "ok": False, "reason": exc.code}
+    except Exception:  # noqa: BLE001 - sanitized failure only
+        return {"source": "wechat", "ok": False, "reason": "scanner_failed"}
+    if (
+        not isinstance(key_hex, str)
+        or len(key_hex) != 64
+        or any(char not in "0123456789abcdefABCDEF" for char in key_hex)
+    ):
+        return {"source": "wechat", "ok": False, "reason": "no_key_in_output"}
+    try:
+        set_result = _set_key("wechat", key_hex, data_root=target_root)
+    except Exception:  # noqa: BLE001 - never echo key/cache paths
+        set_result = None
+    if not isinstance(set_result, dict) or set_result.get("ok") is not True:
+        return {"source": "wechat", "ok": False, "reason": "set_key_failed"}
+    return {"source": "wechat", "ok": True, "method": "readonly-scan"}
 
 
 def _read_key_stdin() -> str | None:
@@ -2960,6 +2994,18 @@ def main(argv: list[str] | None = None) -> int:
         help="read one strict private key-identity-v1 set-key request from standard input",
     )
 
+    p_pk = sub.add_parser(
+        "prepare-key",
+        help="read-only scan of the running WeChat client to verify and cache the key",
+    )
+    p_pk.add_argument("--source", choices=["wechat"], required=True)
+    p_pk.add_argument(
+        "--data-root",
+        type=str,
+        default=None,
+        help="override the WeChat data folder used for local key verification",
+    )
+
     p_ek = sub.add_parser("extract-key",
                           help="acquire + cache a decryption key automatically")
     p_ek.add_argument("--source", choices=["qq", "wechat"], required=True)
@@ -3096,6 +3142,9 @@ def main(argv: list[str] | None = None) -> int:
                 **set_key_kwargs,
             )
         )
+    if args.cmd == "prepare-key":
+        result = _prepare_wechat_key(args.data_root)
+        return _print_private_protocol_json(result, ok=result.get("ok") is True)
     if args.cmd == "extract-key":
         if args.key_recovery_v1_stdin:
             return _key_recovery_v1_command(args)
