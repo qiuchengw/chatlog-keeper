@@ -3541,15 +3541,26 @@ class WeChatDBReader:
         entries = []
         if displays:
             metadata_read = True
+            avatar_lookup = getattr(contacts, "avatar_url", None)
             for conversation_id, display in displays.items():
                 label = directory_labels.get(conversation_id) or display
                 is_group = bool(contacts.is_group(conversation_id))
-                entries.append({
+                entry = {
                     "conversation_id": str(conversation_id),
                     "label": str(label or conversation_id),
                     "conversation_type": "group" if is_group else "direct",
                     "message_count": int(counts.get(conversation_id, 0)),
-                })
+                }
+                # Only direct contacts may carry a local avatar; groups and
+                # message-only fallbacks stay unchanged.
+                if entry["conversation_type"] == "direct" and callable(avatar_lookup):
+                    try:
+                        avatar_url = str(avatar_lookup(conversation_id) or "").strip()
+                    except Exception:  # noqa: BLE001
+                        avatar_url = ""
+                    if avatar_url:
+                        entry["avatar_url"] = avatar_url
+                entries.append(entry)
             represented = set(displays)
             for conversation_id, message_count in counts.items():
                 if conversation_id in represented:

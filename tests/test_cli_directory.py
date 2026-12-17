@@ -1425,6 +1425,85 @@ def test_wechat_reader_prefers_contacts_and_keeps_message_only_fallback(monkeypa
     assert by_id["orphan@chatroom"]["message_count"] == 2
 
 
+def test_wechat_direct_directory_avatar_url_is_optional_and_prefers_small(
+    monkeypatch, tmp_path
+):
+    """direct 个人可选头像用 small_head_url，群聊/缺值不产出字段，且不截断 URL。"""
+
+    wxid_dir = tmp_path / "wxid_account"
+    contact_db = wxid_dir / "db_storage" / "contact" / "contact.db"
+    contact_db.parent.mkdir(parents=True)
+    contact_db.write_bytes(b"encrypted-contact")
+
+    long_small_avatar = "https://wx.qlogo.cn/small/" + "a" * 180
+    plain_contact = tmp_path / "plain-contact.db"
+    conn = sqlite3.connect(plain_contact)
+    conn.execute(
+        "CREATE TABLE contact ("
+        "username TEXT, local_type INTEGER, alias TEXT, remark TEXT, nick_name TEXT, "
+        "small_head_url TEXT, big_head_url TEXT)"
+    )
+    conn.executemany(
+        "INSERT INTO contact VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [
+            (
+                "wxid_alice",
+                1,
+                "alice_wechat",
+                "产品负责人",
+                "Alice",
+                long_small_avatar,
+                "https://wx.qlogo.cn/big/alice",
+            ),
+            ("wxid_bob", 1, "", "", "Bob", None, "https://wx.qlogo.cn/big/bob"),
+            ("wxid_carol", 1, "", "", "Carol", None, None),
+            (
+                "room@chatroom",
+                2,
+                "",
+                "",
+                "Group Room",
+                "https://wx.qlogo.cn/small/room",
+                "https://wx.qlogo.cn/big/room",
+            ),
+        ],
+    )
+    conn.execute("CREATE TABLE chat_room (username TEXT, owner TEXT)")
+    conn.commit()
+    conn.close()
+
+    def decrypt(_source, _key, destination):
+        destination.write_bytes(plain_contact.read_bytes())
+        return True
+
+    monkeypatch.setattr(wechat_db, "_decrypt_db_v4", decrypt)
+    monkeypatch.setattr(
+        wechat_contacts.WeChatContactResolver,
+        "_extract_contact_key",
+        lambda _self: b"k" * 32,
+    )
+
+    reader = wechat_db.WeChatDBReader()
+    reader._initialized = True
+    reader.initialize = lambda: True
+    reader.wxid_dir = wxid_dir
+    reader.enc_keys = {tmp_path / "message_0.db": b"k" * 32}
+    monkeypatch.setattr(cli.wechat_db, "find_wxid_dirs", lambda _root: [wxid_dir])
+    monkeypatch.setattr(cli.wechat_db, "WeChatDBReader", lambda **_kwargs: reader)
+
+    result = cli._directory_wechat(str(tmp_path))
+
+    conversations = {
+        item["conversation_id"]: item for item in result["conversations"]
+    }
+    assert conversations["wxid_alice"]["avatar_url"] == long_small_avatar
+    assert conversations["wxid_bob"]["avatar_url"] == "https://wx.qlogo.cn/big/bob"
+    assert conversations["wxid_alice"]["label"] == "备注：产品负责人 · 昵称：Alice"
+    assert "avatar_url" not in conversations["wxid_carol"]
+    assert "avatar_url" not in conversations["room@chatroom"]
+    assert conversations["room@chatroom"]["conversation_type"] == "group"
+
+
 def test_exported_message_dicts_add_account_thread_and_type(monkeypatch):
     timestamp = datetime.now()
     qq_reader = qq_db.QQDBReader()

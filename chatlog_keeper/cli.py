@@ -595,13 +595,17 @@ def _directory_wechat(data_root: str | None = None, account_ids: tuple[str, ...]
             "conversation_count": len(directory),
         })
         for item in directory:
-            conversations.append({
+            conversation = {
                 "account_id": account_id,
                 "conversation_id": item["conversation_id"],
                 "label": item["label"],
                 "conversation_type": item["conversation_type"],
                 "message_count": int(item["message_count"]),
-            })
+            }
+            avatar_url = item.get("avatar_url")
+            if isinstance(avatar_url, str) and avatar_url:
+                conversation["avatar_url"] = avatar_url
+            conversations.append(conversation)
     return _directory_result("wechat", available, accounts, conversations)
 
 

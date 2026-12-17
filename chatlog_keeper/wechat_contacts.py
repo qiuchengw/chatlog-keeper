@@ -47,14 +47,32 @@ def _clean_wechat_display_name(value) -> str:
     return " ".join(value.split()).strip()[:120]
 
 
+def _clean_wechat_avatar_url(value) -> str:
+    """把微信头像地址收敛为单行 URL；不套用姓名字段的 120 字截断。"""
+
+    if not isinstance(value, str):
+        return ""
+    return "".join(value.split())
+
+
+def _first_wechat_avatar_url(small_head_url, big_head_url) -> str:
+    """优先取 small_head_url，缺失时回退 big_head_url。"""
+
+    return (
+        _clean_wechat_avatar_url(small_head_url)
+        or _clean_wechat_avatar_url(big_head_url)
+    )
+
+
 @dataclass(frozen=True)
 class WeChatContactIdentity:
-    """微信联系人或群聊的本机备注、昵称与微信号。"""
+    """微信联系人或群聊的本机备注、昵称、微信号与本机可选头像。"""
 
     username: str = ""
     alias: str = ""
     remark: str = ""
     nickname: str = ""
+    avatar_url: str = ""
 
     @property
     def preferred_name(self) -> str:
@@ -176,6 +194,29 @@ class WeChatContactResolver:
                 return False
             conn = sqlite3.connect(str(decrypt_path))
             cur = conn.cursor()
+            # Avatar columns are optional: older contact.db (and fixtures built
+            # from the pre-avatar schema) have no head-URL columns. Keep this in
+            # a separate query so a missing column can never drop the core
+            # identity fields loaded by _CONTACT_QUERIES above.
+            _CONTACT_AVATAR_QUERIES = (
+                "SELECT username, small_head_url, big_head_url FROM contact",
+                "SELECT username, small_head_url, big_head_url FROM stranger",
+            )
+            avatar_urls: dict[str, str] = {}
+            for query in _CONTACT_AVATAR_QUERIES:
+                try:
+                    cur.execute(query)
+                except sqlite3.Error as e:
+                    logger.debug(f"avatar query failed: {e}")
+                    continue
+                for username, small_head_url, big_head_url in cur.fetchall():
+                    if not username:
+                        continue
+                    avatar_url = _first_wechat_avatar_url(
+                        small_head_url, big_head_url
+                    )
+                    if avatar_url:
+                        avatar_urls[username] = avatar_url
             # Load contact + stranger (same schema). Hard-coded queries — no
             # f-string with table-name variable, to avoid security_scanner false-positive
             # on sql_injection (table names are literal, not user input).
@@ -197,6 +238,7 @@ class WeChatContactResolver:
                         alias=_clean_wechat_display_name(alias),
                         remark=_clean_wechat_display_name(remark),
                         nickname=_clean_wechat_display_name(nick_name),
+                        avatar_url=avatar_urls.get(username, ""),
                     )
                     self._wxid_to_identity[username] = identity
                     self._wxid_to_display[username] = identity.preferred_name
@@ -276,6 +318,16 @@ class WeChatContactResolver:
             wxid: identity.directory_label or wxid
             for wxid, identity in self._wxid_to_identity.items()
         }
+
+    def avatar_url(self, wxid: str) -> str:
+        """返回本机可选头像地址；未知联系人或老库无头像列时为空。"""
+
+        if not wxid:
+            return ""
+        if not self._loaded:
+            self.load()
+        identity = self._wxid_to_identity.get(wxid)
+        return identity.avatar_url if identity else ""
 
     def account_directory_label(self, wxid: str) -> str:
         """返回账号选择器标签；资料缺失时仍展示内部微信号。"""
