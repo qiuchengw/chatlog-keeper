@@ -5,7 +5,7 @@
 
 English · [中文](README.zh.md)
 
-> **[Download v1.0.0](https://github.com/labazhou2024/chatlog-keeper/releases/tag/v1.0.0).** Use `chatlog-keeper` to archive and read
+> **[Download Solo fork v1.0.1](https://github.com/qiuchengw/chatlog-keeper/releases).** This is a minimal Solo fork of upstream chatlog-keeper that adds optional WeChat contact avatar URLs to `directory` output (see [FORK.md](FORK.md)). Use `chatlog-keeper` to archive and read
 > local records. The separately installed [chatlog-control](control/README.md)
 > previews drafts and compares them with saved records offline. Neither tool
 > sends messages. A local match cannot establish delivery.

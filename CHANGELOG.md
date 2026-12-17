@@ -1,5 +1,13 @@
 # Release notes
 
+## 1.0.1 (Solo fork)
+
+Minimal Solo fork based on upstream 1.0.0 (`41a2e54`). `directory --source wechat`
+now emits an optional `avatar_url` for direct contacts (`small_head_url`
+preferred, falling back to `big_head_url`; groups and missing URLs omit the
+field). Older `contact.db` schemas without avatar columns remain supported.
+Existing CLI and stream protocols are unchanged. See [FORK.md](FORK.md).
+
 ## 1.0.0
 
 Version 1.0.0 adds an [offline inbox](docs/inbox.md) for QQ and WeChat
